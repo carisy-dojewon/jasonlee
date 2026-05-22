@@ -1,0 +1,1106 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Star, Lock, Unlock, ArrowRight, ArrowLeft, RefreshCcw, CheckCircle2, XCircle, Download, Sparkles, BookOpen, AlertCircle, Lightbulb, Loader2, ExternalLink } from 'lucide-react';
+
+// ============================================================================
+// 📌 선생님 설정 부분 (여기에 선생님의 패들렛 주소를 입력하세요!)
+// ============================================================================
+const PADLET_URL = "https://padlet.com/"; 
+
+
+// --- 스크린 목록 정의 ---
+const SCREENS = [
+  'intro',
+  'theory',
+  'poem1',
+  'poem2',
+  'img_homonym_1',
+  'img_homonym_2',
+  'img_poly_1',
+  'img_poly_2',
+  'dictionary_visual',
+  'create_poem',
+  'ending'
+];
+
+// 제미나이 API 키
+const apiKey = ""; 
+
+// 공통 AI 평가 함수
+const callGeminiAPI = async (prompt, schema) => {
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { 
+      responseMimeType: "application/json",
+      responseSchema: schema,
+      temperature: 0.1
+    }
+  };
+
+  let attempt = 0;
+  const delays = [1000, 2000, 4000, 8000, 16000];
+
+  while (attempt < 5) {
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) throw new Error(`API 서버 에러: ${response.status}`);
+      const data = await response.json();
+      const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      
+      if (textResponse) {
+        return JSON.parse(textResponse);
+      } else {
+        throw new Error("AI 응답 데이터가 비어있습니다.");
+      }
+    } catch (error) {
+      if (attempt < 4) {
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+      }
+      attempt++;
+    }
+  }
+  return null; 
+};
+
+export default function App() {
+  const [currentScreen, setCurrentScreen] = useState('intro');
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [password, setPassword] = useState('');
+  
+  const [completedScreens, setCompletedScreens] = useState({ intro: true, theory: true, ending: true });
+  const [toastMsg, setToastMsg] = useState('');
+
+  const markComplete = () => {
+    setCompletedScreens(prev => ({ ...prev, [currentScreen]: true }));
+  };
+
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 3000);
+  };
+
+  // 스크롤 지연 제거 (즉각 이동)
+  const prevScreen = () => {
+    const currentIndex = SCREENS.indexOf(currentScreen);
+    if (currentIndex > 0) {
+      setCurrentScreen(SCREENS[currentIndex - 1]);
+      window.scrollTo(0, 0); 
+    }
+  };
+  
+  const handleAdminLogin = () => {
+    if (password === '12341') {
+      setIsAdmin(true);
+      setShowAdminModal(false);
+      setPassword('');
+      showToast('관리자 모드가 활성화되었습니다. 모든 제한이 풀립니다.');
+    } else {
+      showToast('비밀번호가 틀렸습니다!');
+    }
+  };
+
+  const nextScreen = () => {
+    if (!completedScreens[currentScreen] && !isAdmin) {
+      showToast('현재 화면의 미션을 완벽히 해결해야 넘어갈 수 있어요!');
+      return;
+    }
+
+    const currentIndex = SCREENS.indexOf(currentScreen);
+    if (currentIndex < SCREENS.length - 1) {
+      setCurrentScreen(SCREENS[currentIndex + 1]);
+      window.scrollTo(0, 0); 
+    }
+  };
+
+  const currentIndex = SCREENS.indexOf(currentScreen);
+
+  return (
+    <div className="min-h-screen bg-indigo-50 text-gray-800 font-sans selection:bg-indigo-300 relative flex flex-col pb-16 md:pb-0">
+      
+      {/* 우측 상단 내비게이션 & 관리자 별표 버튼 */}
+      <div className="fixed top-3 right-3 z-[9999] flex items-center gap-2">
+        <button 
+          onClick={prevScreen} 
+          disabled={currentIndex === 0}
+          className={`p-2 md:p-3 rounded-full shadow-md transition-all ${currentIndex === 0 ? 'bg-gray-300 text-gray-400 cursor-not-allowed opacity-50' : 'bg-white text-gray-700 hover:text-black hover:scale-110 active:scale-95'}`} 
+          title="이전 페이지"
+        >
+          <ArrowLeft size={24} className="md:w-7 md:h-7" />
+        </button>
+        <button
+          onClick={nextScreen}
+          disabled={currentIndex === SCREENS.length - 1}
+          className={`p-2 md:p-3 rounded-full shadow-md transition-all ${currentIndex === SCREENS.length - 1 ? 'bg-gray-300 text-gray-400 cursor-not-allowed opacity-50' : (completedScreens[currentScreen] || isAdmin ? 'bg-blue-500 text-white hover:bg-blue-600 hover:scale-110 active:scale-95 shadow-[0_4px_10px_rgba(59,130,246,0.5)]' : 'bg-gray-400 text-white hover:bg-gray-500 hover:scale-110 active:scale-95')}`}
+          title="다음 페이지"
+        >
+          <ArrowRight size={24} className="md:w-7 md:h-7" />
+        </button>
+        <button 
+          onClick={() => setShowAdminModal(true)}
+          className="p-2 md:p-3 bg-white text-yellow-400 hover:text-yellow-500 transition-transform hover:scale-110 active:scale-95 drop-shadow-md rounded-full shadow-md ml-1 md:ml-2"
+          title="관리자 메뉴"
+        >
+          <Star size={24} className="md:w-7 md:h-7" fill="currentColor" />
+        </button>
+      </div>
+
+      {/* 토스트 안내 메시지 */}
+      {toastMsg && (
+        <div className="fixed top-16 left-1/2 transform -translate-x-1/2 bg-black/80 text-white px-5 py-2 md:px-6 md:py-3 rounded-full text-sm md:text-base font-bold shadow-xl z-[10000] animate-in fade-in slide-in-from-top-4 whitespace-nowrap">
+          {toastMsg}
+        </div>
+      )}
+
+      {/* 관리자 모달 */}
+      {showAdminModal && (
+        <div className="fixed inset-0 bg-black/50 z-[10000] flex items-center justify-center backdrop-blur-sm px-4">
+          <div className="bg-white p-5 md:p-6 rounded-2xl shadow-xl w-full max-w-sm animate-in fade-in zoom-in duration-200">
+            <h3 className="text-lg md:text-xl font-bold mb-4 flex items-center gap-2">
+              <Lock className="text-gray-500" size={20} /> 관리자 로그인
+            </h3>
+            <input 
+              type="password" 
+              placeholder="비밀번호를 입력하세요" 
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleAdminLogin()}
+              className="w-full p-2 md:p-3 border-2 border-gray-200 rounded-xl mb-4 focus:border-indigo-400 focus:outline-none"
+            />
+            <div className="flex gap-2">
+              <button onClick={() => setShowAdminModal(false)} className="flex-1 p-2 md:p-3 bg-gray-100 rounded-xl font-bold hover:bg-gray-200 text-sm md:text-base">취소</button>
+              <button onClick={handleAdminLogin} className="flex-1 p-2 md:p-3 bg-yellow-400 rounded-xl font-bold hover:bg-yellow-500 text-sm md:text-base">확인</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 메인 콘텐츠 영역 (isCompleted 프롭스 전달) */}
+      <main className="w-full max-w-4xl mx-auto pt-16 md:pt-20 px-4 md:px-6 flex-grow flex flex-col justify-center pb-8">
+        {currentScreen === 'intro' && <IntroScreen onNext={nextScreen} />}
+        {currentScreen === 'theory' && <TheoryScreen onNext={nextScreen} />}
+        {currentScreen === 'poem1' && <PoemScreen onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['poem1']} />}
+        {currentScreen === 'poem2' && <PoemScreen2 onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['poem2']} />}
+        {currentScreen === 'img_homonym_1' && <ImageGameScreen type="homonym" word="쓰다" hints={['공책에 글씨를 적다', '모자를 머리에 얹다', '약의 맛이 쓰디쓰다']} emojis={['✍️', '🧢', '😖']} onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['img_homonym_1']} />}
+        {currentScreen === 'img_homonym_2' && <ImageGameScreen type="homonym" word="타다" hints={['자전거에 올라 움직이다', '불에 까맣게 그을리다', '커피를 물에 섞다']} emojis={['🚲', '🔥', '☕']} onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['img_homonym_2']} />}
+        {currentScreen === 'img_poly_1' && <ImageGameScreen type="polysemy" word="다리" hints={['사람이나 동물이 걷는 신체 부위', '책상을 받치고 있는 부분', '바지의 길게 내려오는 부분']} emojis={['🦵', '🪑', '👖']} onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['img_poly_1']} />}
+        {currentScreen === 'img_poly_2' && <ImageGameScreen type="polysemy" word="머리" hints={['사람의 목 윗부분', '생각하고 기억하는 뇌', '빗질하는 머리카락']} emojis={['👱', '🧠', '💇']} onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['img_poly_2']} />}
+        {currentScreen === 'dictionary_visual' && <DictionaryVisualScreen onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['dictionary_visual']} />}
+        {currentScreen === 'create_poem' && <CreatePoemScreen onNext={nextScreen} onComplete={markComplete} isCompleted={completedScreens['create_poem']} />}
+        {currentScreen === 'ending' && <EndingScreen onReset={() => { setCompletedScreens({ intro: true, theory: true, ending: true }); setCurrentScreen('intro'); }} />}
+      </main>
+
+      {/* 관리자용 내비게이션 바 */}
+      {isAdmin && (
+        <div className="fixed bottom-0 left-0 right-0 bg-gray-900 text-white p-2 md:p-3 flex gap-2 overflow-x-auto shadow-2xl z-[9998] border-t-4 border-yellow-400">
+          <div className="flex items-center gap-1 md:gap-2 font-bold px-2 md:px-3 text-yellow-400 text-sm md:text-base">
+            <Unlock size={16} className="md:w-4 md:h-4" /> ADMIN
+          </div>
+          {SCREENS.map((screen) => (
+            <button
+              key={screen}
+              onClick={() => setCurrentScreen(screen)}
+              className={`px-3 py-1.5 md:px-4 md:py-2 rounded-lg whitespace-nowrap text-xs md:text-sm font-bold transition-colors ${currentScreen === screen ? 'bg-yellow-400 text-gray-900' : 'bg-gray-700 hover:bg-gray-600'}`}
+            >
+              {screen.replace('img_', '').replace('_', ' ').toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 컴포넌트 구현
+// ============================================================================
+
+function IntroScreen({ onNext }) {
+  return (
+    <div className="bg-white p-6 md:p-8 rounded-3xl shadow-lg border-4 border-black text-center space-y-5 md:space-y-6 animate-in slide-in-from-bottom-8 duration-500 w-full">
+      <div className="inline-block bg-indigo-500 text-white px-3 py-1 md:px-4 md:py-1 rounded-full font-black text-sm md:text-base border-2 border-black rotate-[-2deg]">
+        초등 국어 4단원: 뜻을 파악하여 읽어요
+      </div>
+      <h1 className="font-black text-indigo-700 drop-shadow-sm tracking-tight leading-tight whitespace-nowrap" style={{ fontSize: 'clamp(1.2rem, 3.5vw, 3rem)' }}>
+        슈퍼금쪽이 심재아의 교실 생존기 🎒🔥
+      </h1>
+      
+      <div className="bg-indigo-50 p-4 md:p-6 rounded-2xl border-2 border-indigo-200 text-left space-y-3 md:space-y-4">
+        <p className="text-base md:text-lg leading-relaxed font-medium">
+          매일 사고를 치는 우리 반 최고의 장난꾸러기, <strong>슈퍼금쪽이 심재아!</strong><br/>
+          오늘도 선생님의 말씀을 거꾸로 알아듣고 우당탕탕 교실을 뒤집어 놓았다.
+        </p>
+        <p className="text-base md:text-lg leading-relaxed font-medium">
+          참다못한 선생님이 재아에게 내린 특단의 조치!
+        </p>
+        <div className="bg-white p-3 md:p-4 rounded-xl border-2 border-black italic font-bold text-lg md:text-xl text-center shadow-[3px_3px_0px_rgba(0,0,0,1)]">
+          "심재아! 국어 단어의 뜻을 똑바로 구별할 때까지 집에 못 간다!<br className="hidden md:block"/> 다의어와 동형이의어를 마스터해 오도록!"
+        </div>
+        <p className="text-sm md:text-base leading-relaxed font-bold text-center text-red-600">
+          과연 재아는 무사히 훈련을 마치고 교실에서 탈출할 수 있을까?
+        </p>
+      </div>
+
+      <button 
+        onClick={onNext}
+        className="w-full text-xl md:text-2xl bg-black text-white p-4 md:p-5 rounded-2xl font-black hover:scale-[1.02] transition-transform shadow-[4px_4px_0px_#4F46E5] md:shadow-[6px_6px_0px_#4F46E5] active:translate-y-1 active:shadow-none"
+      >
+        생존 훈련 시작하기 🚀
+      </button>
+    </div>
+  );
+}
+
+function TheoryScreen({ onNext }) {
+  return (
+    <div className="bg-white p-5 md:p-8 rounded-3xl shadow-lg border-4 border-black space-y-4 md:space-y-6 w-full animate-in slide-in-from-right-4">
+      <h2 className="text-xl md:text-2xl font-black flex items-center gap-2 border-b-4 border-black pb-3 md:pb-4 text-indigo-700">
+        <Lightbulb className="w-6 h-6 md:w-8 md:h-8" />
+        본격 훈련 전, 이것만은 꼭 알아둬! (이론)
+      </h2>
+      
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+        
+        <div className="bg-green-50 p-4 md:p-6 rounded-2xl border-2 border-green-400 flex flex-col gap-3 relative">
+          <div className="absolute -top-3 -left-3 bg-green-500 text-white font-black px-3 py-1 border-2 border-black rounded-lg transform -rotate-3">개념 1</div>
+          <h3 className="text-xl md:text-2xl font-black text-green-700 text-center mt-2">다의어 (多義語)</h3>
+          <p className="text-sm md:text-base font-bold text-gray-700 text-center">
+            한 낱말이 <strong>꼬리에 꼬리를 물고 여러 뜻으로 넓어진(확장된)</strong> 낱말! 뜻이 서로 <strong>관련</strong>되어 있어 한 가족 같아.
+          </p>
+          <div className="bg-white p-3 rounded-xl border border-green-300 text-sm md:text-base font-medium space-y-2">
+            <p><strong>예시: 다리</strong></p>
+            <ul className="list-disc pl-5 text-gray-600">
+              <li>사람의 <strong className="text-black">다리</strong> (신체)</li>
+              <li>책상의 <strong className="text-black">다리</strong> (물건을 받침)</li>
+            </ul>
+            <p className="text-xs md:text-sm text-green-600 font-bold bg-green-100 p-2 rounded">💡 핵심: 무언가를 '받쳐주는 역할'이라는 공통점이 있어 뜻이 이어진 거야!</p>
+          </div>
+        </div>
+
+        <div className="bg-orange-50 p-4 md:p-6 rounded-2xl border-2 border-orange-400 flex flex-col gap-3 relative">
+          <div className="absolute -top-3 -left-3 bg-orange-500 text-white font-black px-3 py-1 border-2 border-black rounded-lg transform rotate-3">개념 2</div>
+          <h3 className="text-xl md:text-2xl font-black text-orange-700 text-center mt-2">동형이의어 (同形異義語)</h3>
+          <p className="text-sm md:text-base font-bold text-gray-700 text-center">
+            글자 모양만 우연히 똑같을 뿐, 뜻은 <strong>전혀 관련 없이 완전 남남</strong>인 낱말이야!
+          </p>
+          <div className="bg-white p-3 rounded-xl border border-orange-300 text-sm md:text-base font-medium space-y-2">
+            <p><strong>예시: 눈</strong></p>
+            <ul className="list-disc pl-5 text-gray-600">
+              <li>사람의 <strong className="text-black">눈</strong> (보는 곳)</li>
+              <li>하늘에서 내리는 <strong className="text-black">눈</strong> (날씨)</li>
+            </ul>
+            <p className="text-xs md:text-sm text-orange-600 font-bold bg-orange-100 p-2 rounded">💡 핵심: 신체 부위와 날씨는 뜻이 1%도 연관이 없지? 그냥 글자만 같은 거야!</p>
+          </div>
+        </div>
+
+      </div>
+
+      <button onClick={onNext} className="w-full text-lg md:text-xl bg-black text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:scale-[1.02] flex items-center justify-center gap-2 mt-4 active:translate-y-1">
+        이해했어! 훈련으로 가자 <ArrowRight className="w-5 h-5 md:w-6 md:h-6" />
+      </button>
+    </div>
+  );
+}
+
+function PoemScreen({ onNext, onComplete, isCompleted }) {
+  const [answer1Type, setAnswer1Type] = useState('');
+  const [answer1Reason, setAnswer1Reason] = useState('');
+  const [answer2Type, setAnswer2Type] = useState('');
+  const [answer2Reason, setAnswer2Reason] = useState('');
+  
+  const [attempts, setAttempts] = useState(0);
+  const [feedback, setFeedback] = useState(null);
+  const [isEvaluating, setIsEvaluating] = useState(false);
+
+  const checkAnswer = async () => {
+    if (!answer1Type || !answer1Reason || !answer2Type || !answer2Reason) {
+      setFeedback({ type: 'error', msg: '빈칸을 모두 채워주세요!' });
+      return;
+    }
+
+    setIsEvaluating(true);
+    setFeedback(null);
+
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        isCorrect: { type: "BOOLEAN" },
+        feedback: { type: "STRING" }
+      },
+      required: ["isCorrect", "feedback"]
+    };
+
+    const prompt = `
+      너는 초등학교 국어 선생님이야. 학생이 다의어와 동형이의어를 구분하는 주관식 문제를 풀었어.
+      절대 특정 단어나 정해진 답안(키워드)에 얽매이지 마. 학생이 작성한 문장의 '의미와 맥락'을 파악해서 정답을 채점해줘.
+
+      [문제 상황]
+      - '쓰다': (공책에 쓰다, 입맛이 쓰다) -> 형태만 같고 뜻이 전혀 다른 '동형이의어'
+      - '먹다': (급식을 먹다, 나이를 먹다) -> 뜻이 관련되어 확장된 '다의어'
+
+      [학생의 답안]
+      1. '쓰다'는 [${answer1Type}]입니다. 이유: [${answer1Reason}]
+      2. '먹다'는 [${answer2Type}]입니다. 이유: [${answer2Reason}]
+
+      [채점 기준 - 매우 관대하고 유연하게 판단할 것!]
+      1. '쓰다': 학생이 낱말 종류를 '동형이의어'라고 했어야 해. 이유는 "뜻이 완전 다르니까", "연관성이 전혀 없으니까", "아무 상관 없어서", "형태만 같아서" 등 서로 뜻이 연관이 없다는 의미가 조금이라도 통하면 무조건 정답 처리해.
+      2. '먹다': 학생이 낱말 종류를 '다의어'라고 했어야 해. 이유는 "뜻이 관련되어 있어서", "이어져 있어서", "의미가 넓어져서", "비슷해서" 등 뜻이 관련있다는 의미가 조금이라도 통하면 무조건 정답 처리해.
+      
+      현재 학생이 ${attempts}번 틀린 상태야. 오답일 경우 무엇이 틀렸는지 다정하게 설명해주고 결정적 힌트를 줘. 두 개 다 맞으면 isCorrect: true를 반환해.
+    `;
+
+    const result = await callGeminiAPI(prompt, schema);
+
+    if (result) {
+      if (result.isCorrect) {
+        setFeedback({ type: 'success', msg: result.feedback });
+        if (onComplete) onComplete();
+      } else {
+        setAttempts(prev => prev + 1);
+        setFeedback({ type: 'error', msg: result.feedback });
+      }
+    } else {
+      setFeedback({ type: 'error', msg: 'AI 선생님과 연결이 끊겼어요. 다시 채점 버튼을 눌러주세요!' });
+    }
+    
+    setIsEvaluating(false);
+  };
+
+  return (
+    <div className="bg-white p-5 md:p-8 rounded-3xl shadow-lg border-4 border-black space-y-4 md:space-y-6 w-full animate-in slide-in-from-right-4">
+      <h2 className="text-xl md:text-2xl font-black flex items-center gap-2 border-b-4 border-black pb-3 md:pb-4">
+        <span className="bg-red-500 text-white w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center text-base md:text-lg shrink-0">1</span>
+        첫 번째 생존 훈련: 시 속의 단어 분석
+      </h2>
+      
+      <div className="bg-gray-100 p-4 md:p-5 rounded-2xl border-2 border-dashed border-gray-400 font-serif text-base md:text-lg leading-relaxed text-center">
+        <h3 className="text-lg md:text-xl font-bold mb-2 md:mb-3">재아의 학교생활</h3>
+        어려운 수학 문제를 공책에 <strong className="text-blue-600">쓰다</strong>.<br/>
+        문제가 안 풀려 입맛이 <strong className="text-blue-600">쓰다</strong>.<br/>
+        점심시간에 맛있는 급식을 잔뜩 <strong className="text-green-600">먹다</strong>.<br/>
+        벌써 열한 살 나이를 <strong className="text-green-600">먹다</strong>니 신기하다.
+      </div>
+
+      <div className="space-y-3 md:space-y-4 bg-yellow-50 p-4 md:p-5 rounded-2xl border-2 border-yellow-200">
+        <p className="font-bold text-sm md:text-base text-gray-800 mb-1 md:mb-2">🤔 위 시에서 반복되는 글자인 '쓰다'와 '먹다'는 각각 어떤 낱말일까? (직접 타이핑해 보세요)</p>
+        <p className="text-xs md:text-sm text-gray-500 mb-3 bg-white p-2 rounded">ex) 다의어 / 동형이의어, 뜻이 서로 관련되어서 / 뜻이 서로 연관성이 없어서 등 자신의 언어로 서술해 보세요.</p>
+        
+        <div className="flex flex-col gap-2 p-3 md:p-4 bg-white rounded-xl border border-gray-300 shadow-sm text-sm md:text-base">
+          <div className="font-bold flex items-center gap-2 flex-wrap">
+            1. '쓰다'는 
+            <input type="text" value={answer1Type} onChange={e => setAnswer1Type(e.target.value)} placeholder="낱말 종류" className="p-1.5 md:p-2 border-2 border-gray-300 rounded-lg font-bold text-blue-600 outline-none focus:border-blue-500 w-32" />
+            입니다.
+          </div>
+          <div className="font-bold flex items-center gap-2 flex-wrap text-gray-600 mt-1">
+            왜냐하면 
+            <input type="text" value={answer1Reason} onChange={e => setAnswer1Reason(e.target.value)} placeholder="이유를 자유롭게 적어주세요" className="flex-grow p-1.5 md:p-2 border-2 border-gray-300 rounded-lg font-bold text-gray-700 outline-none focus:border-blue-500 w-full sm:w-auto min-w-[200px]" />
+            때문입니다.
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 p-3 md:p-4 bg-white rounded-xl border border-gray-300 shadow-sm text-sm md:text-base">
+          <div className="font-bold flex items-center gap-2 flex-wrap">
+            2. '먹다'는 
+            <input type="text" value={answer2Type} onChange={e => setAnswer2Type(e.target.value)} placeholder="낱말 종류" className="p-1.5 md:p-2 border-2 border-gray-300 rounded-lg font-bold text-green-600 outline-none focus:border-green-500 w-32" />
+            입니다.
+          </div>
+          <div className="font-bold flex items-center gap-2 flex-wrap text-gray-600 mt-1">
+            왜냐하면 
+            <input type="text" value={answer2Reason} onChange={e => setAnswer2Reason(e.target.value)} placeholder="이유를 자유롭게 적어주세요" className="flex-grow p-1.5 md:p-2 border-2 border-gray-300 rounded-lg font-bold text-gray-700 outline-none focus:border-green-500 w-full sm:w-auto min-w-[200px]" />
+            때문입니다.
+          </div>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className={`p-3 md:p-4 rounded-xl font-bold whitespace-pre-line flex items-start gap-2 md:gap-3 text-sm md:text-base ${feedback.type === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+          {feedback.type === 'success' ? <CheckCircle2 className="shrink-0 w-5 h-5 md:w-6 md:h-6" /> : <AlertCircle className="shrink-0 w-5 h-5 md:w-6 md:h-6" />}
+          {feedback.msg}
+        </div>
+      )}
+
+      {feedback?.type === 'success' ? (
+        <button onClick={onNext} className="w-full text-lg md:text-xl bg-black text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:scale-[1.02] flex items-center justify-center gap-2 active:translate-y-1">
+          다음 훈련으로 이동 <ArrowRight className="w-5 h-5 md:w-6 md:h-6" />
+        </button>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <button onClick={checkAnswer} disabled={isEvaluating} className="w-full text-lg md:text-xl bg-blue-500 text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:bg-blue-600 shadow-[3px_3px_0px_#1E3A8A] md:shadow-[4px_4px_0px_#1E3A8A] active:translate-y-1 active:shadow-none disabled:bg-gray-400 disabled:shadow-none flex items-center justify-center gap-2">
+            {isEvaluating ? <><Loader2 className="animate-spin w-5 h-5" /> AI 채점 중...</> : (feedback?.type === 'error' ? '다시 고쳐서 정답 제출하기 ✍️' : '정답 제출하기')}
+          </button>
+          {isCompleted && (
+            <button onClick={onNext} className="w-full text-base md:text-lg bg-gray-600 text-white p-3 rounded-xl font-bold hover:bg-gray-800 flex items-center justify-center gap-2 active:translate-y-1">
+              ✅ 이미 통과한 미션입니다! 바로 넘어가기 <ArrowRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PoemScreen2({ onNext, onComplete, isCompleted }) {
+  const [word1, setWord1] = useState('');
+  const [reason1, setReason1] = useState('');
+  const [word2, setWord2] = useState('');
+  const [reason2, setReason2] = useState('');
+  
+  const [attempts, setAttempts] = useState(0);
+  const [feedback, setFeedback] = useState(null);
+  const [isEvaluating, setIsEvaluating] = useState(false);
+
+  const checkAnswer = async () => {
+    if (!word1 || !reason1 || !word2 || !reason2) {
+      setFeedback({ type: 'error', msg: '빈칸을 모두 채워주세요!' });
+      return;
+    }
+
+    setIsEvaluating(true);
+    setFeedback(null);
+
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        isCorrect: { type: "BOOLEAN" },
+        feedback: { type: "STRING" }
+      },
+      required: ["isCorrect", "feedback"]
+    };
+
+    const prompt = `
+      너는 초등학교 국어 선생님이야. 학생이 서술형 문제를 풀었어.
+      절대 특정 단어나 정해진 키워드에 얽매이지 말고, 학생이 쓴 답변의 '의미와 맥락'이 맞으면 무조건 정답으로 인정해줘.
+      
+      [문제 상황]
+      시 속의 낱말: '밤' (어두운 밤, 군밤), '얼굴' (잘생긴 얼굴, 얼굴이 빨개졌다)
+      
+      [학생의 답안]
+      1. 동형이의어는 [${word1}]입니다. 이유: [${reason1}]
+      2. 다의어는 [${word2}]입니다. 이유: [${reason2}]
+
+      [채점 기준 - 매우 관대하고 유연하게 판단할 것!]
+      1. 동형이의어로 '밤'을 찾았고, 이유가 "시간(어둠)과 열매는 뜻이 완전 다르니까", "연관성이 없으니까", "우연히 글자만 같으니까", "상관없어서" 등 뜻의 연관성이 없다는 의미가 통하면 무조건 정답 처리해.
+      2. 다의어로 '얼굴'을 찾았고, 이유가 "신체부위에서 표정으로 뜻이 관련되어 있으니까", "비슷하게 쓰이니까", "뜻이 이어지니까", "의미가 넓어져서" 등 뜻이 관련있다는 의미가 통하면 무조건 정답 처리해.
+      
+      현재 학생이 ${attempts}번 틀린 상태야. 오답일 경우 무엇이 부족한지 다정하게 설명해주고 결정적 힌트를 줘. 둘 다 맞으면 isCorrect: true를 반환해.
+    `;
+
+    const result = await callGeminiAPI(prompt, schema);
+
+    if (result) {
+      if (result.isCorrect) {
+        setFeedback({ type: 'success', msg: result.feedback });
+        if (onComplete) onComplete();
+      } else {
+        setAttempts(prev => prev + 1);
+        setFeedback({ type: 'error', msg: result.feedback });
+      }
+    } else {
+      setFeedback({ type: 'error', msg: 'AI 선생님과 연결이 끊겼어요. 다시 채점 버튼을 눌러주세요!' });
+    }
+    
+    setIsEvaluating(false);
+  };
+
+  return (
+    <div className="bg-white p-5 md:p-8 rounded-3xl shadow-lg border-4 border-black space-y-4 md:space-y-6 w-full animate-in slide-in-from-right-4">
+      <h2 className="text-xl md:text-2xl font-black flex items-center gap-2 border-b-4 border-black pb-3 md:pb-4">
+        <span className="bg-red-500 text-white w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center text-base md:text-lg shrink-0">2</span>
+        두 번째 생존 훈련: 서술형 분석
+      </h2>
+      
+      <div className="bg-gray-100 p-4 md:p-5 rounded-2xl border-2 border-dashed border-gray-400 font-serif text-base md:text-lg leading-relaxed text-center">
+        <h3 className="text-lg md:text-xl font-bold mb-2">재아의 방과 후</h3>
+        어두운 밤이 되자 텅 빈 교실이 무섭다.<br/>
+        간식으로 싸 온 맛있는 군밤을 까먹었다.<br/>
+        심재아는 우리 반의 잘생긴 얼굴이다.<br/>
+        칭찬을 들으니 부끄러워서 얼굴이 빨개졌다.
+      </div>
+
+      <div className="space-y-3 md:space-y-4 bg-yellow-50 p-4 md:p-5 rounded-2xl border-2 border-yellow-200">
+        <p className="font-bold text-sm md:text-base text-gray-800">✍️ 위 시에서 쓰인 동형이의어와 다의어(낱말)를 각각 찾고, 왜 그렇게 생각하는지 이유를 자유롭게 서술해보자.</p>
+        
+        <div className="bg-white p-3 md:p-4 rounded-xl border border-gray-300">
+          <label className="block font-bold text-blue-700 mb-1 md:mb-2 text-sm md:text-base">1. 동형이의어는 무엇인가요?</label>
+          <input type="text" value={word1} onChange={e => setWord1(e.target.value)} placeholder="예) OO" className="w-full p-2 border-2 border-gray-300 rounded-lg mb-2 focus:border-blue-500 outline-none text-sm md:text-base"/>
+          <label className="block font-bold text-gray-700 mb-1 md:mb-2 text-sm md:text-base">왜 그것이 동형이의어인지 서술하시오.</label>
+          <textarea value={reason1} onChange={e => setReason1(e.target.value)} placeholder="자신의 생각대로 자유롭게 이유를 써보세요." className="w-full p-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 outline-none h-16 text-sm md:text-base resize-none"/>
+        </div>
+
+        <div className="bg-white p-3 md:p-4 rounded-xl border border-gray-300">
+          <label className="block font-bold text-green-700 mb-1 md:mb-2 text-sm md:text-base">2. 다의어는 무엇인가요?</label>
+          <input type="text" value={word2} onChange={e => setWord2(e.target.value)} placeholder="예) OO" className="w-full p-2 border-2 border-gray-300 rounded-lg mb-2 focus:border-green-500 outline-none text-sm md:text-base"/>
+          <label className="block font-bold text-gray-700 mb-1 md:mb-2 text-sm md:text-base">왜 그것이 다의어인지 서술하시오.</label>
+          <textarea value={reason2} onChange={e => setReason2(e.target.value)} placeholder="자신의 생각대로 자유롭게 이유를 써보세요." className="w-full p-2 border-2 border-gray-300 rounded-lg focus:border-green-500 outline-none h-16 text-sm md:text-base resize-none"/>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className={`p-3 md:p-4 rounded-xl font-bold whitespace-pre-line flex items-start gap-2 md:gap-3 text-sm md:text-base ${feedback.type === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+          {feedback.type === 'success' ? <CheckCircle2 className="shrink-0 w-5 h-5 md:w-6 md:h-6" /> : <AlertCircle className="shrink-0 w-5 h-5 md:w-6 md:h-6" />}
+          {feedback.msg}
+        </div>
+      )}
+
+      {feedback?.type === 'success' ? (
+        <button onClick={onNext} className="w-full text-lg md:text-xl bg-black text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:scale-[1.02] flex items-center justify-center gap-2 active:translate-y-1">
+          다음 훈련으로 이동 <ArrowRight className="w-5 h-5 md:w-6 md:h-6" />
+        </button>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <button onClick={checkAnswer} disabled={isEvaluating} className="w-full text-lg md:text-xl bg-blue-500 text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:bg-blue-600 shadow-[3px_3px_0px_#1E3A8A] md:shadow-[4px_4px_0px_#1E3A8A] active:translate-y-1 active:shadow-none disabled:bg-gray-400 disabled:shadow-none flex items-center justify-center gap-2">
+            {isEvaluating ? <><Loader2 className="animate-spin w-5 h-5" /> AI 채점 중...</> : (feedback?.type === 'error' ? '다시 고쳐서 정답 제출하기 ✍️' : '정답 제출하기')}
+          </button>
+          {isCompleted && (
+            <button onClick={onNext} className="w-full text-base md:text-lg bg-gray-600 text-white p-3 rounded-xl font-bold hover:bg-gray-800 flex items-center justify-center gap-2 active:translate-y-1">
+              ✅ 이미 통과한 미션입니다! 바로 넘어가기 <ArrowRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ImageGameScreen({ type, word, hints, emojis, onNext, onComplete, isCompleted }) {
+  const [inputWord, setInputWord] = useState('');
+  const [inputSentences, setInputSentences] = useState(['', '', '']);
+  
+  const [attempts, setAttempts] = useState(0);
+  const [feedback, setFeedback] = useState(null);
+  const [isEvaluating, setIsEvaluating] = useState(false);
+
+  const isHomonym = type === 'homonym';
+  const typeName = isHomonym ? '동형이의어' : '다의어';
+
+  const checkAnswer = async () => {
+    if (!inputWord || inputSentences.some(sentence => sentence.trim() === '')) {
+      setFeedback({ type: 'error', msg: '공통 낱말과 3개의 문장을 모두 적어주세요!' });
+      return;
+    }
+
+    setIsEvaluating(true);
+    setFeedback(null);
+
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        isCorrect: { type: "BOOLEAN" },
+        feedback: { type: "STRING" }
+      },
+      required: ["isCorrect", "feedback"]
+    };
+
+    const prompt = `
+      너는 초등학교 국어 선생님이야. 학생이 이미지 힌트를 보고 '${typeName}'인 공통 낱말을 맞히고, 3가지 뜻에 맞는 문장을 각각 만들었어.
+      
+      [문제 상황]
+      정답 낱말: '${word}' (${typeName})
+      뜻 1: ${hints[0]}
+      뜻 2: ${hints[1]}
+      뜻 3: ${hints[2]}
+      
+      [학생의 답안]
+      입력한 낱말: '${inputWord}'
+      문장 1: '${inputSentences[0]}'
+      문장 2: '${inputSentences[1]}'
+      문장 3: '${inputSentences[2]}'
+
+      [채점 기준]
+      1. 낱말 평가: 학생이 입력한 낱말이 정답 낱말 '${word}'과 일치하거나 의미상 같으면 정답.
+      2. 문장 평가: 학생이 만든 3개의 문장에 해당 낱말(또는 그 활용형)이 들어가야 하며, 각각 '뜻1', '뜻2', '뜻3'의 문맥에 맞게 잘 쓰였으면 정답 인정. 초등학생이니까 문법이 완벽하지 않아도 의미가 통하면 관대하게 넘어가줘.
+      
+      현재 학생이 ${attempts}번 틀린 상태야. 오답일 경우 무엇이 틀렸는지 다정하게 알려주고 힌트를 줘. 모두 맞으면 isCorrect: true와 함께 엄청난 칭찬을 해줘.
+    `;
+
+    const result = await callGeminiAPI(prompt, schema);
+
+    if (result) {
+      if (result.isCorrect) {
+        setFeedback({ type: 'success', msg: result.feedback });
+        if (onComplete) onComplete();
+      } else {
+        setAttempts(prev => prev + 1);
+        setFeedback({ type: 'error', msg: result.feedback });
+      }
+    } else {
+      setFeedback({ type: 'error', msg: 'AI 선생님과 연결이 끊겼어요. 다시 채점 버튼을 눌러주세요!' });
+    }
+    
+    setIsEvaluating(false);
+  };
+
+  return (
+    <div className="bg-white p-5 md:p-8 rounded-3xl shadow-lg border-4 border-black space-y-4 md:space-y-6 animate-in slide-in-from-right-8 duration-300 w-full">
+      <div className="flex justify-between items-center border-b-4 border-black pb-3 md:pb-4">
+        <h2 className="text-xl md:text-2xl font-black flex items-center gap-2">
+          <span className="bg-purple-500 text-white px-2 py-1 md:px-3 md:py-1 rounded-xl text-base md:text-lg border-2 border-black shrink-0">{typeName} 훈련</span>
+        </h2>
+        <span className="text-gray-500 font-bold text-sm md:text-base whitespace-nowrap ml-2">이미지 보고 맞히기</span>
+      </div>
+      
+      <p className="font-bold text-sm md:text-base text-gray-700 bg-gray-50 p-3 md:p-4 rounded-xl border border-gray-200">
+        다음 사진들을 보고 공통으로 떠오르는 <strong>{typeName}</strong>는 무엇일까? 낱말을 맞히고, 3가지 뜻에 맞는 문장을 각각 만들어봐!
+      </p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
+        {hints.map((hint, i) => (
+          <div key={i} className="flex flex-row sm:flex-col items-center bg-white border-2 md:border-4 border-gray-800 rounded-xl md:rounded-2xl overflow-hidden shadow-[3px_3px_0px_rgba(0,0,0,1)]">
+            <div className="w-24 h-24 sm:w-full sm:h-20 md:h-24 shrink-0 bg-indigo-100 flex items-center justify-center text-4xl md:text-5xl border-r-2 sm:border-r-0 sm:border-b-2 md:border-b-4 border-gray-800">
+              {emojis[i]}
+            </div>
+            <div className="p-2 w-full h-full text-center font-bold text-xs md:text-sm text-gray-800 bg-gray-100 flex items-center justify-center">
+              {hint}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="space-y-4 pt-2">
+        <div className="flex flex-col md:flex-row gap-2 md:items-center">
+          <label className="font-black text-base md:text-lg shrink-0 md:w-48 text-indigo-700">1. 공통 낱말은?</label>
+          <input 
+            type="text" 
+            value={inputWord} 
+            onChange={e => setInputWord(e.target.value)} 
+            placeholder="어떤 낱말일까요?"
+            className="w-full p-2.5 md:p-3 border-2 md:border-4 border-gray-300 rounded-xl font-bold text-base md:text-lg focus:border-purple-500 focus:outline-none"
+          />
+        </div>
+        
+        <div className="flex flex-col gap-3">
+          <label className="font-black text-base md:text-lg text-indigo-700">2. 각각의 뜻에 맞게 문장 3개 만들기!</label>
+          
+          {hints.map((hint, i) => (
+            <div key={i} className="flex flex-col gap-1">
+              <span className="font-bold text-sm md:text-base text-gray-600">({i+1}) '{hint}' 뜻으로 쓰인 문장</span>
+              <input 
+                type="text" 
+                value={inputSentences[i]} 
+                onChange={e => {
+                  const newSentences = [...inputSentences];
+                  newSentences[i] = e.target.value;
+                  setInputSentences(newSentences);
+                }} 
+                placeholder={`이 뜻이 담기게 써보세요.`}
+                className="w-full p-2.5 md:p-3 border-2 md:border-4 border-gray-200 rounded-xl font-bold text-sm md:text-base focus:border-purple-500 focus:outline-none"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {feedback && (
+        <div className={`p-3 md:p-4 rounded-xl font-bold whitespace-pre-line flex items-start gap-2 md:gap-3 text-sm md:text-base ${feedback.type === 'success' ? 'bg-green-100 text-green-800 border-2 border-green-500' : 'bg-red-100 text-red-800 border-2 border-red-500'}`}>
+          {feedback.type === 'success' ? <CheckCircle2 className="shrink-0 w-5 h-5 md:w-6 md:h-6" /> : <AlertCircle className="shrink-0 w-5 h-5 md:w-6 md:h-6" />}
+          {feedback.msg}
+        </div>
+      )}
+
+      {feedback?.type === 'success' ? (
+        <button onClick={onNext} className="w-full text-lg md:text-xl bg-black text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:scale-[1.02] flex items-center justify-center gap-2 active:translate-y-1">
+          다음 단계로 <ArrowRight className="w-5 h-5 md:w-6 md:h-6" />
+        </button>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <button onClick={checkAnswer} disabled={isEvaluating} className="w-full text-lg md:text-xl bg-purple-600 text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:bg-purple-700 shadow-[3px_3px_0px_#4C1D95] active:translate-y-1 active:shadow-none disabled:bg-gray-400 disabled:shadow-none flex items-center justify-center gap-2">
+            {isEvaluating ? <><Loader2 className="animate-spin w-5 h-5" /> AI 채점 중...</> : (feedback?.type === 'error' ? '다시 수정해서 정답 제출하기 ✍️' : '정답 제출하기')}
+          </button>
+          {isCompleted && (
+            <button onClick={onNext} className="w-full text-base md:text-lg bg-gray-600 text-white p-3 rounded-xl font-bold hover:bg-gray-800 flex items-center justify-center gap-2 active:translate-y-1">
+              ✅ 이미 통과한 미션입니다! 바로 넘어가기 <ArrowRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DictionaryVisualScreen({ onNext, onComplete, isCompleted }) {
+  const [answerA, setAnswerA] = useState('');
+  const [answerB, setAnswerB] = useState('');
+  const [attempts, setAttempts] = useState(0);
+  const [feedback, setFeedback] = useState(null);
+
+  const checkAnswer = () => {
+    if (answerA === 'homonym' && answerB === 'polysemy') {
+      setFeedback({ 
+        type: 'success', 
+        msg: '정답이야! 넌 천재가 틀림없어! \n[사전 A]처럼 위첨자(타다¹, 타다²)가 붙어서 아예 남남처럼 따로 방을 쓰는 게 동형이의어고, \n[사전 B]처럼 한 단어(다리) 아래에 1, 2, 3 번호로 뜻이 나뉘는 게 다의어지!' 
+      });
+      if (onComplete) onComplete();
+    } else {
+      const newAttempts = attempts + 1;
+      setAttempts(newAttempts);
+      
+      if (newAttempts >= 3) {
+        setFeedback({ 
+          type: 'error', 
+          msg: `[강력 힌트] \n[사전 A]처럼 단어가 여러 개(1,2,3)로 나뉜 것은 '동형이의어'입니다.\n[사전 B]처럼 한 단어 안에서 뜻만 나뉜 것은 '다의어'입니다.` 
+        });
+      } else {
+        setFeedback({ 
+          type: 'error', 
+          msg: `앗, 헷갈렸나 보네! 다시 잘 비교해봐. (남은 힌트 기회: ${3 - newAttempts}번)\n[사전 A]는 표제어(단어) 옆에 작은 숫자가 붙어 아예 단어 자체가 나뉘어 있어.\n[사전 B]는 "다리"라는 한 표제어 안에서 1, 2, 3 뜻이 나뉘어 있어.` 
+        });
+      }
+    }
+  };
+
+  return (
+    <div className="bg-white p-5 md:p-8 rounded-3xl shadow-lg border-4 border-black space-y-4 md:space-y-6 w-full animate-in slide-in-from-right-4">
+      <h2 className="text-xl md:text-2xl font-black flex items-center gap-2 border-b-4 border-black pb-3 md:pb-4">
+        <BookOpen className="text-indigo-500 shrink-0 w-6 h-6 md:w-8 md:h-8" />
+        진짜 국어사전에서는 어떻게 생겼을까?
+      </h2>
+      
+      <p className="font-bold text-sm md:text-base text-gray-700 mb-2 md:mb-4">
+        아래 두 사전의 모습을 보고, 어떤 것이 다의어이고 어떤 것이 동형이의어인지 연결해 보자!
+      </p>
+
+      <div className="flex flex-col sm:flex-row gap-4 md:gap-6">
+        {/* 사전 A: 동형이의어 (타다) */}
+        <div className="flex-1 bg-yellow-50 p-3 md:p-4 rounded-xl border-2 border-yellow-300 shadow-md">
+          <div className="bg-white p-3 md:p-4 border border-gray-300 shadow-inner rounded-md h-36 md:h-44 overflow-y-auto font-serif text-xs md:text-sm">
+            <div className="mb-2 md:mb-3">
+              <span className="font-black text-base md:text-lg text-red-700">타다¹</span> [동사]<br/>
+              <span className="pl-3 md:pl-4 text-gray-700">탈것이나 짐승의 등 따위에 오르다.</span>
+            </div>
+            <div className="mb-2 md:mb-3">
+              <span className="font-black text-base md:text-lg text-red-700">타다²</span> [동사]<br/>
+              <span className="pl-3 md:pl-4 text-gray-700">불씨가 붙어 불꽃이 일어나다. 까맣게 되다.</span>
+            </div>
+            <div className="mb-2 md:mb-3">
+              <span className="font-black text-base md:text-lg text-red-700">타다³</span> [동사]<br/>
+              <span className="pl-3 md:pl-4 text-gray-700">액체에 가루나 즙 따위를 섞어 풀다.</span>
+            </div>
+          </div>
+          <div className="mt-3 md:mt-4">
+            <label className="block font-bold text-sm md:text-base mb-1 md:mb-2">📌 [사전 A]는 무엇인가요?</label>
+            <select value={answerA} onChange={e => setAnswerA(e.target.value)} className="w-full p-2 border-2 border-gray-400 rounded-lg text-sm md:text-base">
+              <option value="">선택하세요</option>
+              <option value="polysemy">다의어</option>
+              <option value="homonym">동형이의어</option>
+            </select>
+          </div>
+        </div>
+
+        {/* 사전 B: 다의어 (다리) */}
+        <div className="flex-1 bg-green-50 p-3 md:p-4 rounded-xl border-2 border-green-300 shadow-md">
+          <div className="bg-white p-3 md:p-4 border border-gray-300 shadow-inner rounded-md h-36 md:h-44 overflow-y-auto font-serif text-xs md:text-sm">
+            <div className="mb-1 md:mb-2">
+              <span className="font-black text-base md:text-lg text-blue-700">다리</span> [명사]
+            </div>
+            <div className="pl-3 md:pl-4 mb-1 md:mb-2 text-gray-700">
+              <span className="font-bold text-black">1.</span> 사람이나 동물의 몸통 아래 붙어 있는 신체 부위.<br/>
+              <span className="text-gray-500 text-xs">예) 다리가 아프다.</span>
+            </div>
+            <div className="pl-3 md:pl-4 mb-1 md:mb-2 text-gray-700">
+              <span className="font-bold text-black">2.</span> 물건을 받치어 서 있게 하는 부분.<br/>
+              <span className="text-gray-500 text-xs">예) 책상 다리가 부러졌다.</span>
+            </div>
+            <div className="pl-3 md:pl-4 text-gray-700">
+              <span className="font-bold text-black">3.</span> 바지 따위에서 다리가 들어가는 통.<br/>
+              <span className="text-gray-500 text-xs">예) 바지 다리 통을 줄이다.</span>
+            </div>
+          </div>
+          <div className="mt-3 md:mt-4">
+            <label className="block font-bold text-sm md:text-base mb-1 md:mb-2">📌 [사전 B]는 무엇인가요?</label>
+            <select value={answerB} onChange={e => setAnswerB(e.target.value)} className="w-full p-2 border-2 border-gray-400 rounded-lg text-sm md:text-base">
+              <option value="">선택하세요</option>
+              <option value="polysemy">다의어</option>
+              <option value="homonym">동형이의어</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className={`p-3 md:p-4 rounded-xl font-bold whitespace-pre-line flex items-start gap-2 md:gap-3 text-sm md:text-base ${feedback.type === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+          {feedback.type === 'success' ? <CheckCircle2 className="shrink-0 w-5 h-5 md:w-6 md:h-6" /> : <AlertCircle className="shrink-0 w-5 h-5 md:w-6 md:h-6" />}
+          {feedback.msg}
+        </div>
+      )}
+
+      {feedback?.type === 'success' ? (
+        <button onClick={onNext} className="w-full text-lg md:text-xl bg-black text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:scale-[1.02] flex items-center justify-center gap-2 active:translate-y-1">
+          최종 생존 글짓기 시험으로! <ArrowRight className="w-5 h-5 md:w-6 md:h-6" />
+        </button>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <button onClick={checkAnswer} className="w-full text-lg md:text-xl bg-indigo-600 text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:bg-indigo-700 shadow-[3px_3px_0px_#4338CA] active:translate-y-1 active:shadow-none">
+            {feedback?.type === 'error' ? '다시 선택하고 확인하기 ✍️' : '정답 확인하기'}
+          </button>
+          {isCompleted && (
+            <button onClick={onNext} className="w-full text-base md:text-lg bg-gray-600 text-white p-3 rounded-xl font-bold hover:bg-gray-800 flex items-center justify-center gap-2 active:translate-y-1">
+              ✅ 이미 통과한 미션입니다! 바로 넘어가기 <ArrowRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CreatePoemScreen({ onNext, onComplete, isCompleted }) {
+  const [title, setTitle] = useState('');
+  const [poem, setPoem] = useState('');
+  const [isEvaluating, setIsEvaluating] = useState(false);
+  const [result, setResult] = useState(null);
+  
+  const poemRef = useRef(null);
+
+  const evaluatePoem = async () => {
+    if (!title || !poem) {
+      alert("제목과 시 내용을 모두 적어주세요!");
+      return;
+    }
+
+    setIsEvaluating(true);
+    setResult(null);
+
+    const prompt = `
+      너는 초등학교 국어 선생님이야. 학생이 교실 탈출 미션으로 자작시를 썼어.
+      아래 시를 읽고 다음 조건에 따라 아주 엄격하게 평가해줘.
+
+      [필수 조건 - 중요!]
+      1. 다의어 활용: 학생은 시 내용에 '하나의 다의어 낱말'을 선택하여, 서로 다른 의미(기본 의미와 파생된 의미 등)로 **최소 2번 이상** 사용해야 해.
+         (올바른 예: "추워서 '손'이 시려웠지만, 바빠서 일'손'이 필요했다." -> '손'이 두 가지 뜻으로 쓰임)
+         (틀린 예: "내 '손'은 예쁘다." -> 한 번만 쓰였으므로 조건 미달)
+      2. 동형이의어 활용: 학생은 시 내용에 '하나의 동형이의어 낱말'을 선택하여, 형태만 같고 서로 전혀 다른 의미로 **최소 2번 이상** 사용해야 해.
+         (올바른 예: "어두운 '밤'에 군'밤'을 먹었다." -> '밤'이 두 가지 뜻으로 쓰임)
+         (틀린 예: "어제 '밤'은 무서웠다." -> 한 번만 쓰였으므로 조건 미달)
+
+      [평가 기준]
+      - 다의어가 2가지 이상 뜻으로 쓰였고, 동형이의어도 2가지 이상 뜻으로 쓰였으면: 100점
+      - 낱말이 시에 들어있긴 하지만 1번씩만 쓰여서 뜻의 차이를 보여주지 못했거나, 둘 중 하나라도 없으면: 0~90점을 주고 무엇이 부족한지 명확히 지적해줘. (예: "밤이라는 낱말을 썼지만, 서로 다른 뜻으로 두 번 쓰이지 않았어요.")
+      - 발견된 낱말을 정확히 JSON 형식으로 뽑아줘. (예: "밤 (시간, 열매)"). 조건에 맞게 쓰이지 않았다면 "조건 미달"로 표시해줘.
+      
+      학생의 시 제목: ${title}
+      학생의 시 내용: ${poem}
+    `;
+
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        score: { type: "INTEGER" },
+        foundPolysemy: { type: "STRING" },
+        foundHomonym: { type: "STRING" },
+        feedback: { type: "STRING" }
+      },
+      required: ["score", "foundPolysemy", "foundHomonym", "feedback"]
+    };
+
+    const parsedResult = await callGeminiAPI(prompt, schema);
+
+    if (parsedResult) {
+      const passed = parsedResult.score === 100 && 
+                     parsedResult.foundPolysemy !== "조건 미달" && 
+                     parsedResult.foundPolysemy !== "없음" && 
+                     parsedResult.foundHomonym !== "조건 미달" &&
+                     parsedResult.foundHomonym !== "없음";
+                     
+      setResult({ ...parsedResult, passed });
+      
+      if (passed) {
+        playFanfare();
+        if (onComplete) onComplete();
+      }
+    } else {
+      setResult({
+        score: 0,
+        passed: false,
+        feedback: "앗! AI 선생님이 평가 결과를 전달하는 중에 시스템 오류가 났어요. 다시 한 번 제출해주세요!",
+        foundPolysemy: "평가 오류",
+        foundHomonym: "평가 오류"
+      });
+    }
+    
+    setIsEvaluating(false);
+  };
+
+  const playFanfare = () => {
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioContext.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(440, audioContext.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, audioContext.currentTime + 0.5);
+    osc.connect(audioContext.destination);
+    osc.start();
+    osc.stop(audioContext.currentTime + 0.5);
+  };
+
+  const handleDownload = () => {
+    if (!window.html2canvas) {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+      script.onload = executeDownload;
+      document.body.appendChild(script);
+    } else {
+      executeDownload();
+    }
+  };
+
+  const executeDownload = async () => {
+    if (poemRef.current && window.html2canvas) {
+      const canvas = await window.html2canvas(poemRef.current, { scale: 2 });
+      const image = canvas.toDataURL("image/jpeg");
+      const link = document.createElement('a');
+      link.href = image;
+      link.download = `생존글짓기_${title}.jpg`;
+      link.click();
+    }
+  };
+
+  return (
+    <div className="bg-white p-5 md:p-8 rounded-3xl shadow-lg border-4 border-black space-y-4 md:space-y-6 w-full animate-in slide-in-from-right-4">
+      <h2 className="text-xl md:text-2xl font-black flex items-center gap-2 border-b-4 border-black pb-3 md:pb-4">
+        <Sparkles className="text-yellow-500 shrink-0 w-6 h-6 md:w-8 md:h-8" /> 
+        슈퍼금쪽이 심재아의 교실 탈출 미션!
+      </h2>
+      
+      <div className="bg-blue-50 p-3 md:p-4 rounded-xl border border-blue-200">
+        <p className="font-bold text-sm md:text-base text-gray-800">
+          이 글짓기만 무사히 통과하면 집에 갈 수 있어!<br/>
+          조건: 시 안에 <strong>다의어 1개</strong>와 <strong>동형이의어 1개</strong>를 골라, <strong>각각 서로 다른 뜻으로 2번 이상씩</strong> 사용해서 시를 지어줘!<br/>
+          <span className="text-xs md:text-sm text-red-500">(예시: 어두운 '밤'에 군'밤'을 먹었다. / '손'이 시려운데 일'손'이 부족하다.)</span>
+        </p>
+      </div>
+
+      <div ref={poemRef} className="bg-white p-4 md:p-6 rounded-xl border-2 border-dashed border-gray-300">
+        {result || isEvaluating ? (
+          <div className="mb-2 md:mb-4">
+            <div className="w-full text-xl md:text-2xl font-black text-center mb-3 md:mb-4 p-2 border-b-2 border-gray-200 text-gray-900">
+              {title || "제목 없음"}
+            </div>
+            <div className="w-full min-h-[8rem] md:min-h-[10rem] p-3 md:p-4 text-base md:text-lg font-serif border-2 border-gray-100 rounded-lg bg-gray-50 whitespace-pre-wrap text-left leading-relaxed text-gray-800">
+              {poem}
+            </div>
+          </div>
+        ) : (
+          <>
+            <input 
+              type="text" 
+              value={title} 
+              onChange={e => setTitle(e.target.value)} 
+              placeholder="시 제목을 적어주세요" 
+              className="w-full text-xl md:text-2xl font-black text-center mb-3 md:mb-4 p-2 border-b-2 border-gray-200 focus:border-indigo-500 outline-none"
+            />
+            <textarea 
+              value={poem} 
+              onChange={e => setPoem(e.target.value)} 
+              placeholder="동형이의어와 다의어를 각각 두 가지 뜻으로 사용하여 시를 써보세요."
+              className="w-full h-32 md:h-40 p-3 md:p-4 text-base md:text-lg font-serif border-2 border-gray-100 rounded-lg resize-none focus:border-indigo-500 outline-none whitespace-pre-wrap leading-relaxed"
+            />
+          </>
+        )}
+        
+        {result && (
+          <div className={`mt-4 md:mt-6 p-3 md:p-4 rounded-xl border-2 ${result.passed ? 'bg-green-50 border-green-400' : 'bg-red-50 border-red-400'}`}>
+            <div className="flex justify-between items-center mb-2">
+              <span className="font-black text-lg md:text-xl">AI 선생님의 평가</span>
+              <span className={`text-xl md:text-2xl font-black ${result.passed ? 'text-green-600' : 'text-red-600'}`}>
+                {result.passed ? '통과! 🎉' : '다시 작성 요망 ❌'}
+              </span>
+            </div>
+            <p className="text-gray-700 font-bold mb-1 md:mb-2 text-sm md:text-base">🔍 발견한 낱말</p>
+            <ul className="list-disc pl-5 text-xs md:text-sm text-gray-600 mb-2 md:mb-3">
+              <li>다의어: {result.foundPolysemy} {(result.foundPolysemy === '없음' || result.foundPolysemy === '조건 미달') && '❌'}</li>
+              <li>동형이의어: {result.foundHomonym} {(result.foundHomonym === '없음' || result.foundHomonym === '조건 미달') && '❌'}</li>
+            </ul>
+            <p className="font-medium text-sm md:text-base text-blue-900 bg-blue-100 p-2 md:p-3 rounded-lg">
+              "{result.feedback}"
+            </p>
+          </div>
+        )}
+      </div>
+
+      {!result && (
+        <div className="flex flex-col gap-3">
+          <button 
+            onClick={evaluatePoem} 
+            disabled={isEvaluating}
+            className="w-full text-lg md:text-xl bg-indigo-600 text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:bg-indigo-700 disabled:bg-gray-400 shadow-[3px_3px_0px_#3730A3] active:translate-y-1 active:shadow-none disabled:shadow-none flex items-center justify-center gap-2"
+          >
+            {isEvaluating ? <><Loader2 className="animate-spin w-5 h-5" /> AI 선생님이 채점 중...</> : '시 제출하고 검사받기 📝'}
+          </button>
+          {isCompleted && (
+            <button onClick={onNext} className="w-full text-base md:text-lg bg-gray-600 text-white p-3 rounded-xl font-bold hover:bg-gray-800 flex items-center justify-center gap-2 active:translate-y-1">
+              ✅ 이미 통과한 미션입니다! 바로 넘어가기 <ArrowRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {result && (
+        <div className="space-y-3 md:space-y-4 animate-in fade-in slide-in-from-bottom-4">
+          
+          {result.passed ? (
+            <>
+              <button 
+                onClick={handleDownload}
+                className="w-full text-lg md:text-2xl bg-green-500 text-white p-4 md:p-5 rounded-xl md:rounded-2xl font-black hover:bg-green-600 shadow-[4px_4px_0px_#166534] active:translate-y-1 active:shadow-none flex items-center justify-center gap-2 md:gap-3"
+              >
+                <Download className="w-6 h-6 md:w-8 md:h-8 shrink-0" /> 멋진 자작시 이미지로 저장하기 (다운로드)
+              </button>
+
+              <button 
+                onClick={() => window.open(PADLET_URL, '_blank')}
+                className="w-full text-lg md:text-2xl bg-pink-500 text-white p-4 md:p-5 rounded-xl md:rounded-2xl font-black hover:bg-pink-600 shadow-[4px_4px_0px_#BE185D] active:translate-y-1 active:shadow-none flex items-center justify-center gap-2 md:gap-3"
+              >
+                <ExternalLink className="w-6 h-6 md:w-8 md:h-8 shrink-0" /> 패들렛 접속해서 이미지 올리기
+              </button>
+
+              <button 
+                onClick={onNext}
+                className="w-full text-base md:text-xl bg-black text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:scale-[1.02] flex items-center justify-center gap-2 active:translate-y-1 mt-4"
+              >
+                교실 탈출 성공! 결말 보러가기 <ArrowRight className="w-5 h-5 md:w-6 md:h-6" />
+              </button>
+            </>
+          ) : (
+            <button 
+              onClick={() => setResult(null)} 
+              className="w-full text-base md:text-xl bg-orange-500 text-white p-3 md:p-4 rounded-xl md:rounded-2xl font-black hover:bg-orange-600 shadow-[3px_3px_0px_#C2410C] active:translate-y-1 active:shadow-none"
+            >
+              조건이 부족해! 다시 고쳐 쓰고 재검사받기 ✍️
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EndingScreen({ onReset }) {
+  return (
+    <div className="bg-white p-6 md:p-8 rounded-3xl shadow-lg border-4 border-black text-center space-y-4 md:space-y-6 animate-in zoom-in duration-500 w-full">
+      <h1 className="text-3xl md:text-4xl font-black text-indigo-600 drop-shadow-md">
+        🎉 교실 탈출 성공! 🎉
+      </h1>
+      
+      <div className="bg-indigo-50 p-4 md:p-6 rounded-2xl border-2 border-indigo-200 text-left space-y-3 md:space-y-4">
+        <p className="text-base md:text-lg leading-relaxed font-bold">
+          완벽한 자작시를 써낸 슈퍼금쪽이 심재아! 드디어 다의어와 동형이의어를 완벽하게 구분하게 되었다.
+        </p>
+        <p className="text-base md:text-lg leading-relaxed font-bold text-gray-700">
+          선생님은 재아의 기가 막힌 낱말 사용 능력에 감탄하며, 엄지 척! 👍 도장을 쾅 찍어주셨다. 기분 좋게 가방을 메고 하교하는 재아의 발걸음이 오늘따라 가볍다.
+        </p>
+      </div>
+
+      <div className="text-5xl md:text-6xl my-2 md:my-4">🎒😎🏃‍♂️💨</div>
+      
+      <button 
+        onClick={onReset}
+        className="text-lg md:text-xl bg-gray-200 text-black px-5 py-3 md:px-6 md:py-4 rounded-xl md:rounded-2xl font-black hover:bg-gray-300 flex items-center justify-center gap-2 mx-auto active:scale-95 transition-transform"
+      >
+        <RefreshCcw size={20} className="md:w-6 md:h-6" /> 처음부터 다시 하기
+      </button>
+    </div>
+  );
+}
